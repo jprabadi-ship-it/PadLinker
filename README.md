@@ -3,7 +3,7 @@
 ログインしたら、近くの iPad を Sidecar の**拡張ディスプレイ**として自動でつなぐ、macOS のメニューバー常駐アプリです。
 A macOS menu bar app that connects a nearby iPad as a Sidecar **extended display** automatically when you log in.
 
-- 製品ページ / Product page: https://gigowat.com/padlinker/
+- 製品ページ / Product page: https://padlinker.gigowat.com/
 - ダウンロード / Download: [最新版 / Latest release](https://github.com/jprabadi-ship-it/PadLinker/releases/latest)（公証済みの dmg / notarized dmg）
 
 ## できること / Features

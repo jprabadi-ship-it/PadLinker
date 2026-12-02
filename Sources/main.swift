@@ -17,7 +17,7 @@ func L(_ ja: String, _ en: String) -> String { Lang.isJapanese ? ja : en }
 
 enum Product {
     static let slug = "padlinker"
-    static let page = URL(string: Lang.isJapanese ? "https://gigowat.com/padlinker/index.ja.html" : "https://gigowat.com/padlinker/index.en.html")!
+    static let page = URL(string: Lang.isJapanese ? "https://padlinker.gigowat.com/index.ja.html" : "https://padlinker.gigowat.com/index.en.html")!
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
 }
 

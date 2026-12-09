@@ -164,9 +164,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return (dict["CGSSessionScreenIsLocked"] as? Bool) ?? false
     }
 
+    /// 接続中のディスプレイがすべてスリープしているか（TapBar の TouchBarServer の DisplayState.allAsleep と同じ判定）
+    static func allDisplaysAsleep() -> Bool {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return false }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return false }
+        return ids.prefix(Int(count)).allSatisfy { CGDisplayIsAsleep($0) != 0 }
+    }
+
+    // Mac の画面が消えたら Sidecar を切る。Sidecar 中の iPad は Mac の画面の一部なので、黒い窓で覆っても
+    // Mac のロック画面がその上に出てしまう。切れば iPad は自分の自動ロックで画面を消す。
+    // 画面が点いてロックが解けたら、自動接続がオフでもつなぎ直す。
+    var releasedForSleep = false
+
     @objc func screensSlept() {
         screensAsleep = true
         guard dimWithMac else { return }
+        let connected = sidecar.connected
+        if !connected.isEmpty {
+            releasedForSleep = true
+            log("screens slept → disconnect \(connected.count) Sidecar device(s)")
+            for dev in connected {
+                sidecar.disconnect(dev) { [weak self] err in
+                    guard let self else { return }
+                    if let err { self.log("disconnect failed \(err.code) → cover instead"); self.coverSidecarScreens() }
+                    self.updateIcon()
+                }
+            }
+            return
+        }
+        coverSidecarScreens()
+    }
+
+    // 切れなかったときの予備：iPad の画面を黒い窓で覆う
+    func coverSidecarScreens() {
         removeBlackouts()
         let sidecarScreens = NSScreen.screens.filter { $0.localizedName.localizedCaseInsensitiveContains("Sidecar") }
         for s in sidecarScreens {
@@ -184,6 +216,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func screensWoke() {
+        // Sidecar を切るとディスプレイの構成が変わり、画面が消えたままでも通知が来ることがある。
+        // 本当に点いたかは CGDisplayIsAsleep で確かめる（消えたままつなぎ直すと、また切って…を繰り返す）
+        if screensAsleep && AppDelegate.allDisplaysAsleep() { return }
         screensAsleep = false
         if !blackouts.isEmpty { log("screens woke → uncover") }
         removeBlackouts()
@@ -221,9 +256,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func tick() {
         updateIcon()
-        guard autoConnect, !pausedByUser, !connecting, Date() >= nextTry,
+        // macOS が画面の復帰時に自分でつなぎ直すこともある（2026-12-09 の試験ではそうなった）
+        if releasedForSleep, !screensAsleep, !sidecar.connected.isEmpty {
+            releasedForSleep = false
+            log("reconnected by macOS")
+        }
+        guard autoConnect || releasedForSleep, !pausedByUser, !connecting, Date() >= nextTry,
               failures < maxFailures,                       // 続けて失敗したら、次のきっかけまで試さない
               !screensAsleep, sessionActive, !screenLocked, // 画面が消えている・ロック中は試さない
+              !AppDelegate.allDisplaysAsleep(),
               let dev = target(), !isConnected(dev) else { return }
         connect(dev)
     }
@@ -246,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.log("connect failed \(err.code) (#\(self.failures))\(gaveUp ? " → paused" : "")")
             } else {
                 self.failures = 0
+                self.releasedForSleep = false
                 self.log("connected")
                 self.lastMessage = ""
                 if self.targetID == nil { self.targetID = Sidecar.id(dev) }
@@ -310,7 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         add(menu, L("自動で接続する", "Connect Automatically"), #selector(toggleAuto), on: autoConnect)
-        add(menu, L("Mac の画面が消えたら iPad も暗くする", "Darken iPad When Mac Displays Sleep"), #selector(toggleDim), on: dimWithMac)
+        add(menu, L("Mac の画面が消えたら iPad も消す（接続を切る）", "Turn Off iPad When Mac Displays Sleep (Disconnect)"), #selector(toggleDim), on: dimWithMac)
         add(menu, L("ログイン時に起動", "Open at Login"), #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
 
         menu.addItem(.separator())
@@ -330,6 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func disconnectNow() {
         pausedByUser = true
+        releasedForSleep = false
         for dev in sidecar.connected { sidecar.disconnect(dev) { [weak self] _ in self?.updateIcon() } }
     }
 

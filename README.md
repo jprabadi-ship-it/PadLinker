@@ -10,7 +10,7 @@ A macOS menu bar app that connects a nearby iPad as a Sidecar **extended display
 
 - ログイン後に、近くの iPad へ自動で接続（拡張ディスプレイ）
 - 切れたら自動でつなぎ直す。Mac の画面が消えている間とロック中は試さず、2回続けて失敗したら、画面が点くかロックを解除するまで待つ（失敗のたびに macOS がダイアログを出すため）
-- Mac の画面がすべて消えたら、iPad の画面を黒で覆う
+- Mac の画面がすべて消えたら Sidecar を切り、iPad 自身に画面を消してもらう（点いたらつなぎ直す）
 - メニューから：今すぐ接続／切断、つなぐ iPad の選択、自動接続、ログイン時に起動、新しい版の確認
 
 ## 動作環境 / Requirements
